@@ -1,0 +1,69 @@
+:root {
+  --bg: #0e1020;
+  --panel: rgba(20, 23, 44, 0.92);
+  --line: #2a2f55;
+  --text: #e8ebff;
+  --muted: #8a90b8;
+  --accent: #4cc9f0;
+  --cash: #7ae582;
+  --coins: #ffd166;
+  --danger: #ff5470;
+  --panel-w: 340px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden;
+  font: 14px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  user-select: none; -webkit-user-select: none; }
+#app { position: fixed; inset: 0; }
+#game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+button { font: inherit; color: inherit; cursor: pointer; border: 1px solid var(--line); background: #1b1f3b;
+  border-radius: 8px; padding: 6px 10px; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: 0.45; cursor: default; }
+button.on { background: var(--accent); color: #0b0d1a; border-color: var(--accent); font-weight: 600; }
+
+#hud { position: absolute; top: 16px; left: 16px; width: 230px; padding: 12px 14px; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 12px; }
+#hud .row { display: flex; justify-content: space-between; align-items: baseline; margin-top: 6px; }
+#hud .row:first-child { margin-top: 0; }
+#hud .label { color: var(--muted); }
+#hud .big { font-size: 22px; font-weight: 700; }
+#hud .money { font-variant-numeric: tabular-nums; font-weight: 600; }
+.cash { color: var(--cash); }
+.coins { color: var(--coins); }
+.bar { height: 6px; background: #252a4d; border-radius: 3px; overflow: hidden; margin-top: 4px; }
+.fill { height: 100%; width: 0; }
+.fill.wave { background: var(--accent); }
+.fill.health { background: var(--danger); }
+
+#controls { position: absolute; left: 16px; bottom: 16px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap;
+  max-width: calc(100% - var(--panel-w) - 48px); }
+#perf { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; margin: 0 8px; }
+
+#panel { position: absolute; top: 16px; right: 16px; bottom: 16px; width: var(--panel-w); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 12px; display: flex; flex-direction: column; overflow: hidden; }
+#tabs { display: flex; gap: 6px; padding: 12px; border-bottom: 1px solid var(--line); }
+#tabs button { flex: 1; }
+#upgrades { overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.upgrade { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; text-align: left;
+  padding: 10px 12px; }
+.upgrade .name { font-weight: 600; }
+.upgrade .value { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.upgrade .cost { grid-row: 1 / span 2; grid-column: 2; color: var(--cash); font-weight: 700; font-variant-numeric: tabular-nums; }
+.upgrade.maxed .cost { color: var(--muted); }
+
+#gameover { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(5, 6, 14, 0.6); }
+#gameover[hidden] { display: none; }
+#gameover .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 28px 32px;
+  text-align: center; min-width: 300px; }
+#gameover h1 { margin: 0 0 12px; font-size: 24px; }
+#gameover p { color: var(--muted); margin: 0 0 20px; line-height: 1.7; }
+#gameover b { color: var(--text); }
+#gameover button { padding: 10px 24px; font-weight: 600; }
+
+@media (max-width: 760px) {
+  :root { --panel-w: 0px; }
+  #panel { top: auto; left: 16px; height: 42%; width: auto; }
+  #controls { bottom: calc(42% + 28px); max-width: none; }
+  #hud { width: 190px; }
+}

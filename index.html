@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Tower Infinite</title>
+    <link rel="stylesheet" href="/src/ui/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game"></canvas>
+
+      <div id="hud">
+        <div class="row"><span class="label">Wave</span><span id="wave" class="big">1</span></div>
+        <div class="bar"><div id="wave-bar" class="fill wave"></div></div>
+        <div class="row"><span class="label">Health</span><span id="health">0</span></div>
+        <div class="bar"><div id="health-bar" class="fill health"></div></div>
+        <div class="row money"><span class="label">Cash</span><span id="cash" class="cash">$0</span></div>
+        <div class="row money"><span class="label">Coins this run</span><span id="coins" class="coins">0</span></div>
+      </div>
+
+      <div id="controls">
+        <button data-speed="0" title="Pause (Space)">❚❚</button>
+        <button data-speed="1" class="on" title="Key 1">1x</button>
+        <button data-speed="2" title="Key 2">2x</button>
+        <button data-speed="4" title="Key 3">4x</button>
+        <button data-speed="8" title="Key 4">8x</button>
+        <span id="perf"></span>
+        <button id="stress" title="Spawn 5,000 extra enemies to test performance">+5K test</button>
+      </div>
+
+      <aside id="panel">
+        <nav id="tabs">
+          <button data-tab="attack" class="on">Attack</button>
+          <button data-tab="defense">Defense</button>
+          <button data-tab="utility">Utility</button>
+        </nav>
+        <div id="upgrades"></div>
+      </aside>
+
+      <div id="gameover" hidden>
+        <div class="card">
+          <h1>Tower destroyed</h1>
+          <p id="summary"></p>
+          <button id="restart">Play again</button>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
