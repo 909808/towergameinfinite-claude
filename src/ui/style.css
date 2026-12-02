@@ -58,11 +58,11 @@ button.danger-ghost:hover:not(:disabled), button.danger-ghost.armed { border-col
 .seg.small button { padding: 3px 9px; font-size: 12px; }
 
 /* Cards and panels */
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); backdrop-filter: blur(6px); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .panel {
   position: absolute; top: 16px; right: 16px; bottom: 16px; width: var(--panel-w); background: var(--panel);
   border: 1px solid var(--line); border-radius: var(--radius); display: flex; flex-direction: column; overflow: hidden;
-  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
 }
 .panel > .seg { margin: 12px 12px 0; }
 .scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
