@@ -5,13 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run typecheck && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
-    "sim": "node scripts/sim.ts",
-    "test": "node scripts/test.ts"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p scripts",
+    "sim": "node scripts/balance.ts --players 1 --runs 25 --no-write",
+    "test": "node scripts/test.ts",
+    "balance": "node scripts/balance.ts"
   },
   "devDependencies": {
+    "@types/node": "^22.20.7",
     "typescript": "5.9.3",
     "vite": "7.1.12"
   }

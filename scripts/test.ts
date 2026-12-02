@@ -4,8 +4,8 @@ import { LABS, WORKSHOP, labMinutes } from '../src/sim/balance.ts';
 import { Progress } from '../src/meta/progress.ts';
 import { newSave, sanitize } from '../src/meta/save.ts';
 import { World } from '../src/sim/world.ts';
+import { playRun, spendCoins } from './bot.ts';
 
-declare const process: { exitCode: number };
 
 let failed = 0;
 function check(name: string, ok: boolean, detail = '') {
@@ -91,6 +91,21 @@ console.log('world');
   for (let i = 0; i < 10; i++) p.buyWorkshop(WORKSHOP.find((x) => x.id === 'w_startCash')!);
   const rich = new World({ seed: 1, meta: p.bonuses() });
   check('starting cash applies', rich.cash > 0);
+}
+
+console.log('balance smoke test');
+{
+  const p = new Progress(newSave());
+  let now = 0;
+  const waves: number[] = [];
+  for (let i = 1; i <= 6; i++) {
+    const r = playRun(p, { seed: i, now, speed: 4, maxMinutes: 60, dt: 1 / 30 });
+    waves.push(r.wave);
+    now = r.endNow + 600_000;
+    spendCoins(p, now);
+  }
+  check('first run ends between waves 6 and 20', waves[0] >= 6 && waves[0] <= 20, `wave ${waves[0]}`);
+  check('six runs of upgrades push further', Math.max(...waves.slice(3)) > waves[0], waves.join(','));
 }
 
 if (failed) {

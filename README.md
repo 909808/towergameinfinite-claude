@@ -63,12 +63,22 @@ are alive, and how long the game logic takes each frame.
 | `src/render/scene.ts` | What gets drawn: enemies, shots, tower, hit flashes, death bursts |
 | `src/ui/` | Home and battle screens |
 | `src/main.ts` | Game loop and screen switching |
-| `scripts/sim.ts` | Balance simulator: a bot plays many runs in a row (`npm run sim`) |
-| `scripts/test.ts` | Logic tests (`npm test`) |
+| `scripts/balance.ts` | Balance simulator: bots play many runs in a row with Workshop and Labs (`npm run balance`) |
+| `scripts/bot.ts` | The bot player the simulator and tests use |
+| `scripts/test.ts` | Logic tests plus a quick balance check (`npm test`) |
+| `docs/balance-report.md` | Latest simulator results: milestones, checks, every run |
+
+## Changing the balance
+
+All numbers live in `src/sim/balance.ts`. After changing any of them, run
+`npm run balance`. It simulates 6 bots playing 40 runs each (in parallel, about
+10 seconds), rewrites `docs/balance-report.md`, and checks for problems such as
+a runaway economy, long stalls with no progress, or a first run that is too
+hard or too easy. `npm run sim` is a quicker single-bot version.
 
 ## Roadmap
 
 1. ✅ Playable core
 2. ✅ Coins, permanent upgrades, and Labs (bought with coins only)
-3. Balance simulator and tuning
+3. ✅ Balance simulator and tuning
 4. Stress test at huge enemy counts, then package as a Mac app (Tauri)

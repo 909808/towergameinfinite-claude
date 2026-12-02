@@ -1,28 +1,57 @@
 // A simple player bot used by the balance simulator and the tests.
 
-import { LABS, UPGRADES, WORKSHOP } from '../src/sim/balance.ts';
-import { World } from '../src/sim/world.ts';
+import { LABS, UPGRADES, WORKSHOP, type UpgradeId } from '../src/sim/balance.ts';
+import { World, type RunSummary } from '../src/sim/world.ts';
 import type { Progress } from '../src/meta/progress.ts';
-import type { RunSummary } from '../src/sim/world.ts';
 
-/** Play one run to the end with no graphics. Buys the cheapest upgrade it can. */
-export function playRun(progress: Progress, seed: number, maxMinutes = 120, now = 0): RunSummary & { endNow: number } {
-  const w = new World({ seed, meta: progress.bonuses(), enemyCap: 20_000, projectileCap: 4_000 });
-  const dt = 1 / 60;
-  let t = now;
+export interface RunOptions {
+  seed: number;
+  /** Real-world clock at the start of the run, in ms. Labs finish against it. */
+  now: number;
+  /** Game speed the player uses. Real time passes this many times slower than game time. */
+  speed: number;
+  /** Stop a run after this many game minutes. */
+  maxMinutes: number;
+  /** Simulation step in seconds. 1/60 matches the game; 1/30 is twice as fast and close enough. */
+  dt: number;
+}
+
+/** How much the bot values each in-run upgrade: it buys whichever has the lowest cost / weight. */
+const RUN_WEIGHT: Record<UpgradeId, number> = {
+  damage: 3,
+  attackSpeed: 2,
+  health: 2.5,
+  regen: 1.5,
+  defense: 1.5,
+  critChance: 1,
+  cashBonus: 1.2,
+  range: 0.5,
+  coinBonus: 0.6,
+};
+
+/** Play one run to the end with no graphics, buying upgrades as it goes. */
+export function playRun(progress: Progress, opts: RunOptions): RunSummary & { endNow: number; capped: boolean } {
+  const w = new World({ seed: opts.seed, meta: progress.bonuses(), enemyCap: 30_000, projectileCap: 6_000 });
+  const realMsPerStep = (opts.dt * 1000) / opts.speed;
+  const labCheckEvery = Math.max(1, Math.round(1 / opts.dt));
+  let now = opts.now;
   let banked = 0;
   let steps = 0;
-  while (w.state === 'playing' && w.time < maxMinutes * 60) {
-    w.step(dt);
-    t += dt * 1000;
+  while (w.state === 'playing' && w.time < opts.maxMinutes * 60) {
+    w.step(opts.dt);
+    now += realMsPerStep;
     // Labs keep running during the run and apply right away, like in the game.
-    if (++steps % 60 === 0) {
-      if (progress.tick(t).length) w.setMeta(progress.bonuses());
-    }
+    if (++steps % labCheckEvery === 0 && progress.tick(now).length) w.setMeta(progress.bonuses());
     for (;;) {
       let best = null as (typeof UPGRADES)[number] | null;
+      let bestScore = Infinity;
       for (const u of UPGRADES) {
-        if (w.canBuy(u.id) && (!best || w.costOf(u.id) < w.costOf(best.id))) best = u;
+        if (!w.canBuy(u.id)) continue;
+        const score = w.costOf(u.id) / RUN_WEIGHT[u.id];
+        if (score < bestScore) {
+          bestScore = score;
+          best = u;
+        }
       }
       if (!best || !w.buy(best.id)) break;
     }
@@ -32,10 +61,11 @@ export function playRun(progress: Progress, seed: number, maxMinutes = 120, now 
       banked = total;
     }
   }
-  if (w.state === 'playing') w.endRun();
+  const capped = w.state === 'playing';
+  if (capped) w.endRun();
   const s = w.summary();
   progress.recordRun(s);
-  return { ...s, endNow: t };
+  return { ...s, endNow: now, capped };
 }
 
 /** How much the bot values each Workshop upgrade (a rough stand-in for a sensible player). */
@@ -49,6 +79,7 @@ const WORKSHOP_WEIGHT: Record<string, number> = {
 
 /** Spend coins between runs: start research first, then the best-value Workshop upgrades. */
 export function spendCoins(progress: Progress, now: number) {
+  progress.tick(now);
   for (;;) {
     const open = LABS.filter((l) => progress.canStartResearch(l)).sort((a, b) => progress.labCost(a) - progress.labCost(b));
     if (!open.length || !progress.startResearch(open[0], now)) break;

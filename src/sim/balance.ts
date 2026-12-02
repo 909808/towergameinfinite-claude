@@ -51,7 +51,7 @@ export const cashScale = (w: number) => Math.pow(WAVE.cashGrowth, w);
  * more without the economy running away.
  */
 export const COINS = {
-  perWave: 1.5, // coins for clearing wave 1
+  perWave: 2, // coins for clearing wave 1
   perWaveStep: 0.1, // each later wave pays this many more
   perKillGrowth: 0.02, // kill coins grow by this fraction per wave
 };
@@ -85,7 +85,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
 export function enemyMix(wave: number): { fast: number; tank: number } {
   return {
     fast: wave >= 3 ? Math.min(0.3, 0.1 + wave * 0.01) : 0,
-    tank: wave >= 6 ? Math.min(0.15, 0.04 + wave * 0.004) : 0,
+    tank: wave >= 8 ? Math.min(0.15, 0.02 + wave * 0.003) : 0,
   };
 }
 
@@ -197,11 +197,11 @@ export interface UpgradeDef {
 }
 
 export const UPGRADES: UpgradeDef[] = [
-  { id: 'damage', tab: 'attack', name: 'Damage', baseCost: 6, costGrowth: 1.18, maxLevel: Infinity, show: (s) => num(s.damage) },
-  { id: 'attackSpeed', tab: 'attack', name: 'Attack speed', baseCost: 8, costGrowth: 1.2, maxLevel: 60, show: (s) => `${s.attacksPerSec.toFixed(2)}/s` },
+  { id: 'damage', tab: 'attack', name: 'Damage', baseCost: 5, costGrowth: 1.18, maxLevel: Infinity, show: (s) => num(s.damage) },
+  { id: 'attackSpeed', tab: 'attack', name: 'Attack speed', baseCost: 6, costGrowth: 1.2, maxLevel: 60, show: (s) => `${s.attacksPerSec.toFixed(2)}/s` },
   { id: 'range', tab: 'attack', name: 'Range', baseCost: 10, costGrowth: 1.22, maxLevel: 30, show: (s) => `${Math.round(s.range)}` },
   { id: 'critChance', tab: 'attack', name: 'Crit chance', baseCost: 12, costGrowth: 1.2, maxLevel: 40, show: (s) => pct(s.critChance) },
-  { id: 'health', tab: 'defense', name: 'Health', baseCost: 6, costGrowth: 1.18, maxLevel: Infinity, show: (s) => num(s.maxHealth) },
+  { id: 'health', tab: 'defense', name: 'Health', baseCost: 5, costGrowth: 1.18, maxLevel: Infinity, show: (s) => num(s.maxHealth) },
   { id: 'regen', tab: 'defense', name: 'Regen', baseCost: 8, costGrowth: 1.2, maxLevel: 25, show: (s) => `${num(s.regenPerSec)}/s` },
   { id: 'defense', tab: 'defense', name: 'Defense', baseCost: 10, costGrowth: 1.2, maxLevel: 40, show: (s) => pct(s.defense) },
   { id: 'cashBonus', tab: 'utility', name: 'Cash bonus', baseCost: 10, costGrowth: 1.22, maxLevel: 30, show: (s) => `x${s.cashMult.toFixed(2)}` },
