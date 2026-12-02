@@ -11,10 +11,17 @@ import {
   TOWER,
   UPGRADES,
   WAVE,
+  baseBonuses,
+  cashScale,
   computeStats,
+  enemyDamageScale,
+  enemyHpScale,
   enemyMix,
+  killCoinScale,
   upgradeCost,
+  waveCoins,
   type EnemyKind,
+  type MetaBonuses,
   type TowerStats,
   type UpgradeId,
 } from './balance.ts';
@@ -78,30 +85,38 @@ export class Enemies {
   pool: Pool;
   x: Float32Array;
   y: Float32Array;
+  px: Float32Array; // position at the previous step, for smooth drawing
+  py: Float32Array;
   hp: Float32Array;
   maxHp: Float32Array;
   damage: Float32Array;
   speed: Float32Array;
   size: Float32Array;
   cash: Float32Array;
+  coins: Float32Array;
   attackInterval: Float32Array;
   attackTimer: Float32Array;
   pending: Float32Array; // damage already in flight toward this enemy
+  flash: Float32Array; // 1 right after being hit, fades to 0
   kind: Uint8Array;
 
   constructor(cap: number) {
     this.pool = new Pool(cap);
     this.x = new Float32Array(cap);
     this.y = new Float32Array(cap);
+    this.px = new Float32Array(cap);
+    this.py = new Float32Array(cap);
     this.hp = new Float32Array(cap);
     this.maxHp = new Float32Array(cap);
     this.damage = new Float32Array(cap);
     this.speed = new Float32Array(cap);
     this.size = new Float32Array(cap);
     this.cash = new Float32Array(cap);
+    this.coins = new Float32Array(cap);
     this.attackInterval = new Float32Array(cap);
     this.attackTimer = new Float32Array(cap);
     this.pending = new Float32Array(cap);
+    this.flash = new Float32Array(cap);
     this.kind = new Uint8Array(cap);
   }
 }
@@ -110,6 +125,8 @@ export class Projectiles {
   pool: Pool;
   x: Float32Array;
   y: Float32Array;
+  px: Float32Array;
+  py: Float32Array;
   tx: Float32Array; // last known target position
   ty: Float32Array;
   target: Int32Array;
@@ -121,6 +138,8 @@ export class Projectiles {
     this.pool = new Pool(cap);
     this.x = new Float32Array(cap);
     this.y = new Float32Array(cap);
+    this.px = new Float32Array(cap);
+    this.py = new Float32Array(cap);
     this.tx = new Float32Array(cap);
     this.ty = new Float32Array(cap);
     this.target = new Int32Array(cap);
@@ -131,6 +150,7 @@ export class Projectiles {
 }
 
 export type GameState = 'playing' | 'gameover';
+export type EndReason = 'destroyed' | 'retreat';
 
 export interface RunSummary {
   wave: number;
@@ -138,6 +158,7 @@ export interface RunSummary {
   coins: number;
   cashEarned: number;
   time: number;
+  reason: EndReason;
 }
 
 export function emptyLevels(): Record<UpgradeId, number> {
@@ -146,12 +167,16 @@ export function emptyLevels(): Record<UpgradeId, number> {
   return lv;
 }
 
+/** Most deaths kept per frame for visual effects. Extra ones are skipped. */
+const EVENT_CAP = 4096;
+
 export class World {
   readonly enemies: Enemies;
   readonly projectiles: Projectiles;
   rng: () => number;
 
   state: GameState = 'playing';
+  endReason: EndReason = 'destroyed';
   /** Performance test mode: the tower cannot die. */
   invincible = false;
   time = 0;
@@ -166,33 +191,71 @@ export class World {
   kills = 0;
   cashEarned = 0;
 
+  meta: MetaBonuses = baseBonuses();
   levels = emptyLevels();
-  stats: TowerStats = computeStats(this.levels);
+  stats: TowerStats = computeStats(this.levels, this.meta);
 
-  constructor(opts: { enemyCap?: number; projectileCap?: number; seed?: number } = {}) {
-    this.enemies = new Enemies(opts.enemyCap ?? 100_000);
+  // Things the renderer reads for effects. The renderer clears them.
+  recordEvents = false;
+  readonly deathX = new Float32Array(EVENT_CAP);
+  readonly deathY = new Float32Array(EVENT_CAP);
+  readonly deathKind = new Uint8Array(EVENT_CAP);
+  deathCount = 0;
+  hurt = 0; // damage taken since the renderer last looked
+  aimAngle = -Math.PI / 2;
+  sinceShot = 1;
+
+  constructor(opts: { enemyCap?: number; projectileCap?: number; seed?: number; meta?: MetaBonuses } = {}) {
+    this.enemies = new Enemies(opts.enemyCap ?? 150_000);
     this.projectiles = new Projectiles(opts.projectileCap ?? 20_000);
     this.rng = mulberry32(opts.seed ?? (Math.random() * 2 ** 32) >>> 0);
-    this.reset();
+    this.reset(opts.meta);
   }
 
-  reset() {
+  reset(meta?: MetaBonuses) {
+    if (meta) this.meta = meta;
     this.enemies.pool.reset();
     this.projectiles.pool.reset();
     this.state = 'playing';
+    this.endReason = 'destroyed';
     this.invincible = false;
     this.time = 0;
     this.wave = 1;
     this.waveTimer = 0;
     this.spawnAcc = 0;
     this.attackAcc = 0;
-    this.cash = 0;
     this.coins = 0;
     this.kills = 0;
     this.cashEarned = 0;
     this.levels = emptyLevels();
-    this.stats = computeStats(this.levels);
+    this.stats = computeStats(this.levels, this.meta);
     this.health = this.stats.maxHealth;
+    this.cash = this.meta.startingCash;
+    this.deathCount = 0;
+    this.hurt = 0;
+    this.aimAngle = -Math.PI / 2;
+    this.sinceShot = 1;
+  }
+
+  /** Swap in new permanent bonuses mid-run (for example, research finished). */
+  setMeta(meta: MetaBonuses) {
+    this.meta = meta;
+    this.recompute();
+  }
+
+  private recompute() {
+    const oldMax = this.stats.maxHealth;
+    this.stats = computeStats(this.levels, this.meta);
+    // Gaining max health also heals by the amount gained.
+    if (this.stats.maxHealth > oldMax) this.health += this.stats.maxHealth - oldMax;
+    this.health = Math.min(this.health, this.stats.maxHealth);
+  }
+
+  /** Stop the run early and keep everything earned so far. */
+  endRun() {
+    if (this.state !== 'playing') return;
+    this.state = 'gameover';
+    this.endReason = 'retreat';
   }
 
   // -------------------------------------------------------------------------
@@ -201,23 +264,37 @@ export class World {
 
   costOf(id: UpgradeId): number {
     const def = UPGRADES.find((u) => u.id === id)!;
-    return upgradeCost(def, this.levels[id]);
+    return upgradeCost(def, this.levels[id], this.meta.upgradeDiscount);
+  }
+
+  isMaxed(id: UpgradeId): boolean {
+    const def = UPGRADES.find((u) => u.id === id)!;
+    return this.levels[id] >= def.maxLevel;
   }
 
   canBuy(id: UpgradeId): boolean {
-    const def = UPGRADES.find((u) => u.id === id)!;
-    return this.state === 'playing' && this.levels[id] < def.maxLevel && this.cash >= this.costOf(id);
+    return this.state === 'playing' && !this.isMaxed(id) && this.cash >= this.costOf(id);
   }
 
   buy(id: UpgradeId): boolean {
     if (!this.canBuy(id)) return false;
     this.cash -= this.costOf(id);
-    const oldMax = this.stats.maxHealth;
     this.levels[id]++;
-    this.stats = computeStats(this.levels);
-    // Buying health also heals by the amount gained.
-    if (this.stats.maxHealth > oldMax) this.health += this.stats.maxHealth - oldMax;
+    this.recompute();
     return true;
+  }
+
+  /** Buy up to `count` levels. Returns how many were bought. */
+  buyMany(id: UpgradeId, count: number): number {
+    let n = 0;
+    while (n < count && this.buy(id)) n++;
+    return n;
+  }
+
+  /** Stats as they would be with one more level of an upgrade. */
+  previewStats(id: UpgradeId): TowerStats {
+    const lv = { ...this.levels, [id]: this.levels[id] + 1 };
+    return computeStats(lv, this.meta);
   }
 
   // -------------------------------------------------------------------------
@@ -227,6 +304,7 @@ export class World {
   step(dt: number) {
     if (this.state !== 'playing') return;
     this.time += dt;
+    this.sinceShot += dt;
 
     this.updateWave(dt);
     this.updateEnemies(dt);
@@ -238,6 +316,7 @@ export class World {
     if (this.health <= 0) {
       this.health = 0;
       this.state = 'gameover';
+      this.endReason = 'destroyed';
     }
   }
 
@@ -245,7 +324,7 @@ export class World {
     this.waveTimer += dt;
     if (this.waveTimer >= WAVE.duration) {
       this.waveTimer -= WAVE.duration;
-      this.coins += WAVE.coinsPerWave * this.stats.coinMult;
+      this.coins += waveCoins(this.wave) * this.stats.coinMult;
       this.wave++;
       if (this.wave % BOSS_EVERY === 0) this.spawn('boss');
     }
@@ -265,18 +344,22 @@ export class World {
     if (i < 0) return;
     const def = ENEMIES[kind];
     const w = this.wave - 1;
-    const hp = def.hp * Math.pow(WAVE.hpGrowth, w);
-    e.x[i] = Math.cos(angle) * dist;
-    e.y[i] = Math.sin(angle) * dist;
+    const hp = def.hp * enemyHpScale(w);
+    const x = Math.cos(angle) * dist;
+    const y = Math.sin(angle) * dist;
+    e.x[i] = e.px[i] = x;
+    e.y[i] = e.py[i] = y;
     e.hp[i] = hp;
     e.maxHp[i] = hp;
-    e.damage[i] = def.damage * Math.pow(WAVE.damageGrowth, w);
+    e.damage[i] = def.damage * enemyDamageScale(w);
     e.speed[i] = def.speed;
     e.size[i] = def.size;
-    e.cash[i] = def.cash * Math.pow(WAVE.cashGrowth, w);
+    e.cash[i] = def.cash * cashScale(w);
+    e.coins[i] = def.coins * killCoinScale(w);
     e.attackInterval[i] = def.attackInterval;
     e.attackTimer[i] = 0;
     e.pending[i] = 0;
+    e.flash[i] = 0;
     e.kind[i] = KIND_INDEX.indexOf(kind);
   }
 
@@ -285,12 +368,15 @@ export class World {
     const n = e.pool.highWater;
     const alive = e.pool.alive;
     const reach = TOWER.radius;
-    const armor = 1 - this.stats.defense;
+    const fade = dt * 10;
     let incoming = 0;
     for (let i = 0; i < n; i++) {
       if (!alive[i]) continue;
       const x = e.x[i];
       const y = e.y[i];
+      e.px[i] = x;
+      e.py[i] = y;
+      if (e.flash[i] > 0) e.flash[i] -= fade;
       const d = Math.sqrt(x * x + y * y);
       const stop = reach + e.size[i];
       if (d > stop) {
@@ -305,7 +391,11 @@ export class World {
         }
       }
     }
-    this.health -= incoming * armor;
+    if (incoming > 0) {
+      const dealt = incoming * (1 - this.stats.defense);
+      this.health -= dealt;
+      this.hurt += dealt;
+    }
   }
 
   /** Nearest enemy in range that will not already die from shots in flight. */
@@ -337,6 +427,10 @@ export class World {
       }
       this.attackAcc -= 1;
       this.fire(t);
+      if (this.stats.multishot > 0 && this.rng() < this.stats.multishot) {
+        const extra = this.findTarget();
+        if (extra >= 0) this.fire(extra);
+      }
     }
   }
 
@@ -344,17 +438,24 @@ export class World {
     const p = this.projectiles;
     const i = p.pool.alloc();
     if (i < 0) return;
+    const e = this.enemies;
     const crit = this.rng() < this.stats.critChance;
-    const dmg = this.stats.damage * (crit ? TOWER.critMultiplier : 1);
-    p.x[i] = 0;
-    p.y[i] = 0;
+    const dmg = this.stats.damage * (crit ? this.stats.critMult : 1);
+    // Shots leave from the tower's edge, toward the target.
+    const a = Math.atan2(e.y[t], e.x[t]);
+    const sx = Math.cos(a) * TOWER.radius;
+    const sy = Math.sin(a) * TOWER.radius;
+    p.x[i] = p.px[i] = sx;
+    p.y[i] = p.py[i] = sy;
     p.target[i] = t;
-    p.targetGen[i] = this.enemies.pool.gen[t];
-    p.tx[i] = this.enemies.x[t];
-    p.ty[i] = this.enemies.y[t];
+    p.targetGen[i] = e.pool.gen[t];
+    p.tx[i] = e.x[t];
+    p.ty[i] = e.y[t];
     p.damage[i] = dmg;
     p.crit[i] = crit ? 1 : 0;
-    this.enemies.pending[t] += dmg;
+    e.pending[t] += dmg;
+    this.aimAngle = a;
+    this.sinceShot = 0;
   }
 
   private updateProjectiles(dt: number) {
@@ -364,8 +465,10 @@ export class World {
     const step = TOWER.projectileSpeed * dt;
     for (let i = 0; i < n; i++) {
       if (!p.pool.alive[i]) continue;
+      p.px[i] = p.x[i];
+      p.py[i] = p.y[i];
       const t = p.target[i];
-      const targetAlive = e.pool.alive[t] && e.pool.gen[t] === p.targetGen[i];
+      const targetAlive = e.pool.alive[t] === 1 && e.pool.gen[t] === p.targetGen[i];
       if (targetAlive) {
         p.tx[i] = e.x[t];
         p.ty[i] = e.y[t];
@@ -387,11 +490,19 @@ export class World {
     const e = this.enemies;
     e.hp[t] -= dmg;
     e.pending[t] = Math.max(0, e.pending[t] - dmg);
+    e.flash[t] = 1;
     if (e.hp[t] <= 0) {
       const gained = e.cash[t] * this.stats.cashMult;
       this.cash += gained;
       this.cashEarned += gained;
+      this.coins += e.coins[t] * this.stats.coinMult;
       this.kills++;
+      if (this.recordEvents && this.deathCount < EVENT_CAP) {
+        const k = this.deathCount++;
+        this.deathX[k] = e.x[t];
+        this.deathY[k] = e.y[t];
+        this.deathKind[k] = e.kind[t];
+      }
       e.pool.release(t);
     }
   }
@@ -403,6 +514,7 @@ export class World {
       coins: Math.floor(this.coins),
       cashEarned: this.cashEarned,
       time: this.time,
+      reason: this.endReason,
     };
   }
 }

@@ -1,23 +1,27 @@
-// Headless run: a simple bot plays the game with no graphics and reports how
-// far it got. Run with `npm run sim`. Step 3 grows this into the balance tool.
-import { UPGRADES } from '../src/sim/balance.ts';
-import { World } from '../src/sim/world.ts';
+// Balance simulator: a bot plays many runs in a row with permanent
+// progression and prints how fast it advances. Run with `npm run sim`.
+// Optional: `npm run sim -- 40` to simulate 40 runs.
 
-function play(seed: number) {
-  const w = new World({ seed });
-  const dt = 1 / 60;
-  while (w.state === 'playing' && w.time < 3600) {
-    w.step(dt);
-    // Greedy bot: always buy the cheapest affordable upgrade.
-    for (;;) {
-      const options = UPGRADES.filter((u) => w.canBuy(u.id)).sort((a, b) => w.costOf(a.id) - w.costOf(b.id));
-      if (!options.length || !w.buy(options[0].id)) break;
-    }
-  }
-  return w.summary();
-}
+import { Progress } from '../src/meta/progress.ts';
+import { newSave } from '../src/meta/save.ts';
+import { playRun, spendCoins } from './bot.ts';
 
-const results = Array.from({ length: 5 }, (_, i) => play(i + 1));
-for (const r of results) {
-  console.log(`wave ${r.wave}  kills ${r.kills}  coins ${r.coins}  time ${(r.time / 60).toFixed(1)} min`);
+declare const process: { argv: string[] };
+
+const runs = Number(process.argv[2] ?? 25);
+const progress = new Progress(newSave());
+let now = 0; // simulated clock in ms
+let played = 0;
+
+console.log('run  wave  minutes  coins  wallet  total-hours');
+for (let i = 1; i <= runs; i++) {
+  const r = playRun(progress, i, 60, now);
+  now = r.endNow;
+  played += r.time;
+  spendCoins(progress, now);
+  console.log(
+    `${String(i).padStart(3)}  ${String(r.wave).padStart(4)}  ${(r.time / 60).toFixed(1).padStart(7)}  ${String(r.coins).padStart(5)}  ${String(Math.floor(progress.coins)).padStart(6)}  ${(played / 3600).toFixed(2).padStart(11)}`,
+  );
 }
+console.log('\nworkshop', JSON.stringify(progress.data.workshop));
+console.log('labs', JSON.stringify(progress.data.labs));

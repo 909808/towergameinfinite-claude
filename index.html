@@ -3,46 +3,104 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0d1a" />
     <title>Tower Infinite</title>
     <link rel="stylesheet" href="/src/ui/style.css" />
   </head>
   <body>
     <div id="app">
       <canvas id="game"></canvas>
+      <div id="hurt"></div>
+      <div id="banner"></div>
+      <div id="toasts"></div>
 
-      <div id="hud">
-        <div class="row"><span class="label">Wave</span><span id="wave" class="big">1</span></div>
-        <div class="bar"><div id="wave-bar" class="fill wave"></div></div>
-        <div class="row"><span class="label">Health</span><span id="health">0</span></div>
-        <div class="bar"><div id="health-bar" class="fill health"></div></div>
-        <div class="row money"><span class="label">Cash</span><span id="cash" class="cash">$0</span></div>
-        <div class="row money"><span class="label">Coins this run</span><span id="coins" class="coins">0</span></div>
-      </div>
+      <!-- Home screen -->
+      <section id="home" class="screen" hidden>
+        <div id="home-top" class="card">
+          <div class="brand">
+            <div class="logo" aria-hidden="true"></div>
+            <div>
+              <h1>Tower Infinite</h1>
+              <p class="muted">Best wave <b id="best-wave">0</b></p>
+            </div>
+          </div>
+          <div class="wallet" title="Coins: earned by playing, spent in the Workshop and Labs">
+            <span class="coin" aria-hidden="true"></span><span id="home-coins">0</span>
+          </div>
+        </div>
 
-      <div id="controls">
-        <button data-speed="0" title="Pause (Space)">❚❚</button>
-        <button data-speed="1" class="on" title="Key 1">1x</button>
-        <button data-speed="2" title="Key 2">2x</button>
-        <button data-speed="4" title="Key 3">4x</button>
-        <button data-speed="8" title="Key 4">8x</button>
-        <span id="perf"></span>
-        <button id="stress" title="Spawn 5,000 extra enemies to test performance">+5K test</button>
-      </div>
+        <div id="home-play">
+          <button id="start-run" class="primary big">Start run</button>
+          <p id="last-run" class="muted"></p>
+        </div>
 
-      <aside id="panel">
-        <nav id="tabs">
-          <button data-tab="attack" class="on">Attack</button>
-          <button data-tab="defense">Defense</button>
-          <button data-tab="utility">Utility</button>
-        </nav>
-        <div id="upgrades"></div>
-      </aside>
+        <aside id="home-panel" class="panel">
+          <nav id="home-tabs" class="seg">
+            <button data-tab="workshop" class="on">Workshop</button>
+            <button data-tab="labs">Labs</button>
+            <button data-tab="stats">Stats</button>
+          </nav>
+          <div id="home-body" class="scroll"></div>
+        </aside>
+      </section>
 
+      <!-- Battle screen -->
+      <section id="battle" class="screen" hidden>
+        <div id="hud" class="card">
+          <div class="row"><span class="label">Wave</span><span id="wave" class="big">1</span></div>
+          <div class="bar"><div id="wave-bar" class="fill wave"></div></div>
+          <div class="row small"><span class="label" id="wave-next">Next wave in 24s</span></div>
+          <div class="row"><span class="label">Health</span><span id="health">0</span></div>
+          <div class="bar"><div id="health-bar" class="fill health"></div></div>
+          <div class="row money"><span class="label">Cash</span><span id="cash" class="cash">$0</span></div>
+          <div class="row money">
+            <span class="label">Coins this run</span>
+            <span class="coins"><span class="coin sm" aria-hidden="true"></span><span id="coins">0</span></span>
+          </div>
+        </div>
+
+        <div id="controls">
+          <div class="seg" id="speeds">
+            <button data-speed="0" title="Pause (Space)">❚❚</button>
+            <button data-speed="1" class="on" title="Key 1">1x</button>
+            <button data-speed="2" title="Key 2">2x</button>
+            <button data-speed="4" title="Key 3">4x</button>
+            <button data-speed="8" title="Key 4">8x</button>
+          </div>
+          <button id="end-run" class="danger-ghost" title="End this run and keep everything earned">End run</button>
+          <button id="stress" class="ghost" title="Spawn 5,000 extra enemies to test performance">+5K test</button>
+          <span id="perf"></span>
+        </div>
+
+        <aside id="panel" class="panel">
+          <div id="stats" class="stats-grid"></div>
+          <nav id="tabs" class="seg">
+            <button data-tab="attack" class="on">Attack</button>
+            <button data-tab="defense">Defense</button>
+            <button data-tab="utility">Utility</button>
+          </nav>
+          <div class="buy-row">
+            <span class="muted">Buy</span>
+            <div class="seg small" id="buy-amount">
+              <button data-amount="1" class="on">x1</button>
+              <button data-amount="10">x10</button>
+              <button data-amount="max">Max</button>
+            </div>
+          </div>
+          <div id="upgrades" class="scroll list"></div>
+        </aside>
+      </section>
+
+      <!-- End of run -->
       <div id="gameover" hidden>
-        <div class="card">
-          <h1>Tower destroyed</h1>
-          <p id="summary"></p>
-          <button id="restart">Play again</button>
+        <div class="card dialog">
+          <h1 id="over-title">Tower destroyed</h1>
+          <p id="over-best" class="badge" hidden>New best wave!</p>
+          <div id="summary" class="summary"></div>
+          <div class="actions">
+            <button id="go-home">Home</button>
+            <button id="restart" class="primary">Play again</button>
+          </div>
         </div>
       </div>
     </div>
