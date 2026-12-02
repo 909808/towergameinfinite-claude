@@ -81,12 +81,14 @@ class Pool {
   }
 }
 
+// Enemies walk straight at the tower, so each one is stored as a fixed
+// direction plus a distance. Moving is one subtraction, with no square roots.
 export class Enemies {
   pool: Pool;
-  x: Float32Array;
-  y: Float32Array;
-  px: Float32Array; // position at the previous step, for smooth drawing
-  py: Float32Array;
+  dirX: Float32Array; // unit vector from the tower toward the enemy
+  dirY: Float32Array;
+  dist: Float32Array; // distance from the tower's center
+  prevDist: Float32Array; // distance at the previous step, for smooth drawing
   hp: Float32Array;
   maxHp: Float32Array;
   damage: Float32Array;
@@ -102,10 +104,10 @@ export class Enemies {
 
   constructor(cap: number) {
     this.pool = new Pool(cap);
-    this.x = new Float32Array(cap);
-    this.y = new Float32Array(cap);
-    this.px = new Float32Array(cap);
-    this.py = new Float32Array(cap);
+    this.dirX = new Float32Array(cap);
+    this.dirY = new Float32Array(cap);
+    this.dist = new Float32Array(cap);
+    this.prevDist = new Float32Array(cap);
     this.hp = new Float32Array(cap);
     this.maxHp = new Float32Array(cap);
     this.damage = new Float32Array(cap);
@@ -345,10 +347,9 @@ export class World {
     const def = ENEMIES[kind];
     const w = this.wave - 1;
     const hp = def.hp * enemyHpScale(w);
-    const x = Math.cos(angle) * dist;
-    const y = Math.sin(angle) * dist;
-    e.x[i] = e.px[i] = x;
-    e.y[i] = e.py[i] = y;
+    e.dirX[i] = Math.cos(angle);
+    e.dirY[i] = Math.sin(angle);
+    e.dist[i] = e.prevDist[i] = dist;
     e.hp[i] = hp;
     e.maxHp[i] = hp;
     e.damage[i] = def.damage * enemyDamageScale(w);
@@ -372,17 +373,13 @@ export class World {
     let incoming = 0;
     for (let i = 0; i < n; i++) {
       if (!alive[i]) continue;
-      const x = e.x[i];
-      const y = e.y[i];
-      e.px[i] = x;
-      e.py[i] = y;
+      const d = e.dist[i];
+      e.prevDist[i] = d;
       if (e.flash[i] > 0) e.flash[i] -= fade;
-      const d = Math.sqrt(x * x + y * y);
       const stop = reach + e.size[i];
       if (d > stop) {
-        const move = Math.min(e.speed[i] * dt, d - stop);
-        e.x[i] = x - (x / d) * move;
-        e.y[i] = y - (y / d) * move;
+        const next = d - e.speed[i] * dt;
+        e.dist[i] = next > stop ? next : stop;
       } else {
         e.attackTimer[i] += dt;
         if (e.attackTimer[i] >= e.attackInterval[i]) {
@@ -403,16 +400,14 @@ export class World {
     const e = this.enemies;
     const n = e.pool.highWater;
     const alive = e.pool.alive;
-    const r = this.stats.range;
+    const dist = e.dist;
     let best = -1;
-    let bestD = r * r;
+    let bestD = this.stats.range;
     for (let i = 0; i < n; i++) {
-      if (!alive[i] || e.pending[i] >= e.hp[i]) continue;
-      const d = e.x[i] * e.x[i] + e.y[i] * e.y[i];
-      if (d < bestD) {
-        bestD = d;
-        best = i;
-      }
+      const d = dist[i];
+      if (d >= bestD || !alive[i] || e.pending[i] >= e.hp[i]) continue;
+      bestD = d;
+      best = i;
     }
     return best;
   }
@@ -442,15 +437,15 @@ export class World {
     const crit = this.rng() < this.stats.critChance;
     const dmg = this.stats.damage * (crit ? this.stats.critMult : 1);
     // Shots leave from the tower's edge, toward the target.
-    const a = Math.atan2(e.y[t], e.x[t]);
+    const a = Math.atan2(e.dirY[t], e.dirX[t]);
     const sx = Math.cos(a) * TOWER.radius;
     const sy = Math.sin(a) * TOWER.radius;
     p.x[i] = p.px[i] = sx;
     p.y[i] = p.py[i] = sy;
     p.target[i] = t;
     p.targetGen[i] = e.pool.gen[t];
-    p.tx[i] = e.x[t];
-    p.ty[i] = e.y[t];
+    p.tx[i] = e.dirX[t] * e.dist[t];
+    p.ty[i] = e.dirY[t] * e.dist[t];
     p.damage[i] = dmg;
     p.crit[i] = crit ? 1 : 0;
     e.pending[t] += dmg;
@@ -470,8 +465,8 @@ export class World {
       const t = p.target[i];
       const targetAlive = e.pool.alive[t] === 1 && e.pool.gen[t] === p.targetGen[i];
       if (targetAlive) {
-        p.tx[i] = e.x[t];
-        p.ty[i] = e.y[t];
+        p.tx[i] = e.dirX[t] * e.dist[t];
+        p.ty[i] = e.dirY[t] * e.dist[t];
       }
       const dx = p.tx[i] - p.x[i];
       const dy = p.ty[i] - p.y[i];
@@ -499,8 +494,8 @@ export class World {
       this.kills++;
       if (this.recordEvents && this.deathCount < EVENT_CAP) {
         const k = this.deathCount++;
-        this.deathX[k] = e.x[t];
-        this.deathY[k] = e.y[t];
+        this.deathX[k] = e.dirX[t] * e.dist[t];
+        this.deathY[k] = e.dirY[t] * e.dist[t];
         this.deathKind[k] = e.kind[t];
       }
       e.pool.release(t);

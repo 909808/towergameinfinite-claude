@@ -1,0 +1,49 @@
+# Builds the Mac app on GitHub's Apple silicon machines whenever game code
+# changes, and attaches it to the run as a downloadable .dmg.
+# Run it by hand from the Actions tab with "Run workflow".
+name: Mac app
+
+on:
+  push:
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+  workflow_dispatch:
+
+concurrency:
+  group: mac-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+      - name: Build the app
+        run: npx tauri build --bundles app,dmg
+
+      - name: Upload the .dmg
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tower-Infinite-mac
+          path: src-tauri/target/release/bundle/dmg/*.dmg
+          if-no-files-found: error

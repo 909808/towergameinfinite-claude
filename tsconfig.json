@@ -17,6 +17,7 @@
     "types": []
   },
   "include": [
-    "src"
+    "src",
+    "vite.config.ts"
   ]
 }

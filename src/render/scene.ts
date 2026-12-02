@@ -15,6 +15,7 @@ const KIND_BAR = KIND_INDEX.map((k) => k === 'tank' || k === 'boss');
 const KIND_SPIN = KIND_INDEX.map((k) => (k === 'basic' ? 1.6 : k === 'tank' ? 0.5 : k === 'boss' ? 0.25 : 0));
 
 const PARTICLE_CAP = 40_000;
+const PARKED_DRAW_LIMIT = 3_000;
 
 function mix(a: number, b: number, t: number): number {
   if (t <= 0) return a;
@@ -173,6 +174,7 @@ export class Scene {
     }
     world.deathCount = 0;
 
+    if (world.invincible) world.hurt = 0; // no flashing or shaking in performance test mode
     if (world.hurt > 0) {
       const frac = world.hurt / Math.max(1, world.stats.maxHealth);
       this.hurtGlow = Math.min(1, this.hurtGlow + 0.25 + frac * 4);
@@ -193,11 +195,17 @@ export class Scene {
     const alive = e.pool.alive;
     const t = world.time;
     const ia = 1 - alpha;
+    // Enemies parked at the tower pile on top of each other. Past a few
+    // thousand, extra ones are hidden under the rest, so skip drawing them.
+    let parked = 0;
+    const parkedAt = TOWER.radius + 0.01;
     for (let i = 0; i < n; i++) {
       if (!alive[i]) continue;
       const k = e.kind[i];
-      const x = e.px[i] * ia + e.x[i] * alpha;
-      const y = e.py[i] * ia + e.y[i] * alpha;
+      if (e.dist[i] <= parkedAt + e.size[i] && k < 2 && ++parked > PARKED_DRAW_LIMIT) continue;
+      const d = e.prevDist[i] * ia + e.dist[i] * alpha;
+      const x = e.dirX[i] * d;
+      const y = e.dirY[i] * d;
       const size = e.size[i];
       const spin = KIND_SPIN[k];
       const rot = spin > 0 ? t * spin + i * 0.37 : Math.atan2(-y, -x);

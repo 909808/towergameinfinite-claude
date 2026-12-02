@@ -8,7 +8,10 @@ import { BattleUI } from './ui/battle.ts';
 import { HomeUI } from './ui/home.ts';
 import { $, confirmButton, toast } from './ui/dom.ts';
 
-const STEP = 1 / 60; // fixed simulation step, in seconds
+// Fixed simulation step, in seconds. At 4x and faster the game steps half as
+// often (with twice the step), which halves the cost of huge crowds. The
+// balance simulator checks that both give the same results.
+const stepFor = (s: number) => (s >= 4 ? 1 / 30 : 1 / 60);
 
 const canvas = $<HTMLCanvasElement>('game');
 const renderer = new Renderer(canvas);
@@ -142,7 +145,7 @@ const disarmEndRun = confirmButton($<HTMLButtonElement>('end-run'), 'Click again
 
 $('stress').addEventListener('click', () => {
   world.invincible = true;
-  for (let i = 0; i < 5000; i++) world.spawn('basic', Math.random() * Math.PI * 2, 300 + Math.random() * 260);
+  for (let i = 0; i < 10_000; i++) world.spawn('basic', Math.random() * Math.PI * 2, 300 + Math.random() * 260);
 });
 
 window.addEventListener('keydown', (ev) => {
@@ -194,6 +197,7 @@ let labTimer = 0;
 let fpsFrames = 0;
 let fpsTime = 0;
 let simMs = 0;
+let drawMs = 0;
 
 function frame(now: number) {
   const elapsed = Math.min(0.1, (now - last) / 1000);
@@ -202,6 +206,7 @@ function frame(now: number) {
   let simDt = 0;
   if (screen === 'battle' && !runOver) {
     acc += elapsed * speed;
+    const STEP = stepFor(speed);
     const maxSteps = Math.max(4, speed * 3);
     let steps = 0;
     const t0 = performance.now();
@@ -218,7 +223,9 @@ function frame(now: number) {
     simDt = elapsed;
   }
 
-  scene.draw(renderer, world, screen === 'battle' ? Math.min(1, acc / STEP) : 1, simDt);
+  const t1 = performance.now();
+  scene.draw(renderer, world, screen === 'battle' ? Math.min(1, acc / stepFor(speed || 1)) : 1, simDt);
+  drawMs = drawMs * 0.9 + (performance.now() - t1) * 0.1;
   $('hurt').style.opacity = String(scene.hurtLevel * 0.9);
 
   uiTimer += elapsed;
@@ -244,7 +251,7 @@ function frame(now: number) {
   fpsFrames++;
   fpsTime += elapsed;
   if (fpsTime >= 0.5) {
-    $('perf').textContent = `${Math.round(fpsFrames / fpsTime)} fps · ${fmt(world.enemies.pool.count)} enemies · sim ${simMs.toFixed(1)}ms`;
+    $('perf').textContent = `${Math.round(fpsFrames / fpsTime)} fps · ${fmt(world.enemies.pool.count)} enemies · sim ${simMs.toFixed(1)}ms · draw ${drawMs.toFixed(1)}ms`;
     fpsFrames = 0;
     fpsTime = 0;
   }

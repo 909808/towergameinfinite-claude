@@ -10,9 +10,13 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p scripts",
     "sim": "node scripts/balance.ts --players 1 --runs 25 --no-write",
     "test": "node scripts/test.ts",
-    "balance": "node scripts/balance.ts"
+    "balance": "node scripts/balance.ts",
+    "bench": "node scripts/bench.ts",
+    "app": "tauri dev",
+    "app:build": "tauri build"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.12.5",
     "@types/node": "^22.20.7",
     "typescript": "5.9.3",
     "vite": "7.1.12"
